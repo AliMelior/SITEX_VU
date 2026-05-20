@@ -1,0 +1,1102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VSD — Virtual Sitex Devices</title>
+<style>
+  /* ── Reset & Tokens ──────────────────────────────────────── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #0d1117;
+    --surface:   #161b22;
+    --surface2:  #1c2333;
+    --border:    #30363d;
+    --border2:   #21262d;
+    --text:      #e6edf3;
+    --text-muted:#8b949e;
+    --text-dim:  #484f58;
+    --green:     #3fb950;
+    --red:       #f85149;
+    --yellow:    #d29922;
+    --blue:      #58a6ff;
+    --purple:    #bc8cff;
+    --cyan:      #39d353;
+    --orange:    #f0883e;
+    --radius:    6px;
+    --sidebar-w: 240px;
+    --topbar-h:  52px;
+  }
+
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; font-size: 13px; }
+
+  /* ── Layout ──────────────────────────────────────────────── */
+  .app    { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+
+  .topbar {
+    height: var(--topbar-h);
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; padding: 0 16px; gap: 12px;
+    flex-shrink: 0;
+  }
+
+  .layout { display: flex; flex: 1; overflow: hidden; }
+
+  .sidebar {
+    width: var(--sidebar-w);
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    overflow-y: auto; flex-shrink: 0;
+  }
+
+  .content { flex: 1; display: flex; flex-direction: column; overflow-y: auto; padding: 16px; gap: 12px; }
+
+  /* ── Topbar ───────────────────────────────────────────────── */
+  .logo { font-size: 18px; font-weight: 700; color: var(--blue); letter-spacing: -0.5px; }
+  .logo-sub { color: var(--text-muted); font-size: 12px; }
+
+  .topbar-badges { display: flex; gap: 6px; margin-left: 8px; flex: 1; }
+
+  .badge {
+    padding: 2px 10px; border-radius: 20px; font-size: 11px; font-weight: 600;
+    border: 1px solid var(--border); background: var(--bg); color: var(--text-muted);
+    white-space: nowrap;
+  }
+  .badge.green { border-color: var(--green); color: var(--green); }
+  .badge.red   { border-color: var(--red);   color: var(--red);   }
+  .badge.blue  { border-color: var(--blue);  color: var(--blue);  }
+
+  .topbar-right { display: flex; gap: 8px; align-items: center; }
+
+  /* ── Buttons ─────────────────────────────────────────────── */
+  button {
+    background: var(--surface2); border: 1px solid var(--border); color: var(--text);
+    padding: 5px 12px; border-radius: var(--radius); cursor: pointer; font-size: 12px;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  button:hover { background: var(--border); }
+  button.alarm-high         { border-color: var(--red);    color: var(--red);    }
+  button.alarm-high:hover   { background: rgba(248,81,73,.15); }
+  button.alarm-low          { border-color: var(--blue);   color: var(--blue);   }
+  button.alarm-low:hover    { background: rgba(88,166,255,.15); }
+  button.alarm-stop         { border-color: var(--yellow); color: var(--yellow); }
+  button.alarm-stop:hover   { background: rgba(210,153,34,.15); }
+  button.alarm-active       { font-weight: 700; }
+  button.power-on           { border-color: var(--green);  color: var(--green);  }
+  button.power-on:hover     { background: rgba(63,185,80,.15); }
+  button.power-off          { border-color: var(--red);    color: var(--red);    }
+  button.power-off:hover    { background: rgba(248,81,73,.15); }
+  button.power-active       { font-weight: 700; opacity: 1; }
+  .power-section { grid-column: 1/-1; border-top: 1px solid var(--border2); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .power-section-title { font-size: 10px; color: var(--text-dim); letter-spacing: 0.5px; text-transform: uppercase; }
+  .power-status  { font-size: 11px; }
+  .power-status.state-on  { color: var(--green); }
+  .power-status.state-off { color: var(--red);   }
+  .alarm-section { grid-column: 1/-1; border-top: 1px solid var(--border2); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .alarm-section-title { font-size: 10px; color: var(--text-dim); letter-spacing: 0.5px; text-transform: uppercase; }
+  .alarm-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+  .alarm-status  { font-size: 11px; color: var(--text-muted); }
+  .alarm-status.active-high { color: var(--red);    font-weight: 600; }
+  .alarm-status.active-low  { color: var(--blue);   font-weight: 600; }
+  .config-section { grid-column: 1/-1; border-top: 1px solid var(--border2); padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .config-section-title { font-size: 10px; color: var(--text-dim); letter-spacing: 0.5px; text-transform: uppercase; }
+  .config-kvs { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px,1fr)); gap: 8px; }
+  button.primary { background: #1f6feb; border-color: #388bfd; color: #fff; }
+  button.primary:hover { background: #388bfd; }
+  /* ── Compact node detail ─────────────────────────────────── */
+  .ctrl-section    { grid-column:1/-1; border-top:1px solid var(--border2); padding-top:7px; display:flex; flex-direction:column; gap:5px; }
+  .ctrl-row        { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  .ctrl-label      { font-size:10px; color:var(--text-dim); text-transform:uppercase; letter-spacing:0.5px; min-width:36px; }
+  .ctrl-label-row  { font-size:10px; color:var(--text-dim); text-transform:uppercase; letter-spacing:0.5px; margin-bottom:3px; }
+  .ctrl-status     { font-size:11px; color:var(--text-muted); margin-left:2px; }
+  .ctrl-status.state-on    { color:var(--green); }
+  .ctrl-status.state-off   { color:var(--red);   }
+  .ctrl-status.active-high { color:var(--red);  font-weight:600; }
+  .ctrl-status.active-low  { color:var(--blue); font-weight:600; }
+  .cfg-pills       { display:flex; gap:5px; flex-wrap:wrap; }
+  .cfg-pill        { font-family:monospace; font-size:11px; background:var(--surface2); border:1px solid var(--border2); border-radius:4px; padding:2px 7px; white-space:nowrap; }
+  .cfg-pill.red    { color:var(--red);  border-color:rgba(248,81,73,.3); }
+  .cfg-pill.blue   { color:var(--blue); border-color:rgba(88,166,255,.3); }
+  .hist-grid       { display:flex; flex-wrap:wrap; gap:3px 14px; }
+  .hist-entry      { font-family:monospace; font-size:11px; color:var(--text-muted); white-space:nowrap; }
+  .hist-entry b    { color:var(--text); }
+  button.danger  { background: #3d1f22; border-color: var(--red); color: var(--red); }
+  button.small   { padding: 3px 8px; font-size: 11px; }
+
+  /* ── Sidebar ─────────────────────────────────────────────── */
+  .sidebar-section { padding: 8px 0; border-bottom: 1px solid var(--border2); }
+  .sidebar-label {
+    font-size: 10px; font-weight: 700; color: var(--text-dim);
+    letter-spacing: 0.8px; text-transform: uppercase;
+    padding: 6px 14px 2px;
+  }
+
+  .device-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 14px; cursor: pointer;
+    border-left: 3px solid transparent;
+    transition: background 0.1s;
+  }
+  .device-item:hover  { background: var(--bg); }
+  .device-item.active { background: var(--bg); border-left-color: var(--blue); }
+
+  .dot {
+    width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+    background: var(--text-dim);
+  }
+  .dot.online  { background: var(--green); box-shadow: 0 0 5px var(--green); }
+  .dot.offline { background: var(--red);   box-shadow: 0 0 5px var(--red); }
+  .dot.error   { background: var(--yellow);}
+  .dot.starting{ background: var(--blue);  animation: blink 1s infinite; }
+
+  @keyframes blink { 0%,100%{ opacity:1; } 50%{ opacity:0.3; } }
+
+  .device-meta { flex: 1; min-width: 0; }
+  .device-uid  { font-family: monospace; font-size: 11px; font-weight: 600; color: var(--text); }
+  .device-name { font-size: 10px; color: var(--text-muted); margin-top: 1px; }
+  .device-temp { font-size: 11px; color: var(--cyan); font-family: monospace; }
+
+  .sidebar-controls { padding: 10px; display: flex; flex-direction: column; gap: 5px; }
+  .sidebar-controls button { width: 100%; text-align: left; padding: 5px 10px; }
+
+  /* ── Detail card ─────────────────────────────────────────── */
+  .detail-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 14px 16px;
+    flex-shrink: 0;
+  }
+
+  .detail-header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .detail-title  { font-size: 14px; font-weight: 700; font-family: monospace; }
+  .detail-role   { font-size: 11px; color: var(--text-muted); }
+  .detail-body   { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
+
+  .kv { display: flex; flex-direction: column; gap: 2px; }
+  .kv .k { font-size: 10px; color: var(--text-dim); letter-spacing: 0.4px; text-transform: uppercase; }
+  .kv .v { font-family: monospace; font-size: 12px; color: var(--text); }
+  .kv .v.green  { color: var(--green); }
+  .kv .v.red    { color: var(--red);   }
+  .kv .v.blue   { color: var(--blue);  }
+  .kv .v.yellow { color: var(--yellow);}
+
+  /* ── Tabs ────────────────────────────────────────────────── */
+  .tabs { display: flex; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+  .tab {
+    padding: 6px 16px; cursor: pointer; font-size: 12px;
+    background: none; border: none; color: var(--text-muted);
+    border-bottom: 2px solid transparent; border-radius: 0;
+  }
+  .tab.active { color: var(--text); border-bottom-color: var(--blue); }
+  .tab:hover  { color: var(--text); background: none; }
+
+  /* ── Log panel ───────────────────────────────────────────── */
+  .tab-content { flex: 1; overflow: hidden; display: flex; flex-direction: column; }
+  .tab-content.hidden { display: none; }
+
+  .log-toolbar {
+    display: flex; gap: 8px; align-items: center; padding: 6px 0;
+    flex-shrink: 0;
+  }
+  .log-toolbar input {
+    background: var(--surface2); border: 1px solid var(--border); color: var(--text);
+    padding: 4px 10px; border-radius: var(--radius); font-size: 12px; flex: 1;
+  }
+  .filter-btn {
+    padding: 3px 10px; font-size: 11px; border-radius: 12px;
+    background: var(--bg); border: 1px solid var(--border); color: var(--text-muted);
+    cursor: pointer;
+  }
+  .filter-btn.active { background: var(--blue); border-color: var(--blue); color: #fff; }
+
+  .log-container {
+    flex: 1; overflow-y: auto; font-family: 'Cascadia Code', 'Consolas', monospace;
+    font-size: 12px; line-height: 1.65;
+    padding: 4px 0;
+  }
+
+  .log-entry {
+    display: grid;
+    grid-template-columns: 70px 88px 16px 100px 1fr;
+    gap: 0 8px; padding: 2px 12px; align-items: baseline;
+  }
+  .log-entry:hover { background: var(--surface); }
+
+  .log-ts     { color: var(--text-dim); font-size: 11px; }
+  .log-device { color: var(--purple);   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .log-arrow  { text-align: center; }
+  .log-arrow.out  { color: var(--blue);   }
+  .log-arrow.in   { color: var(--green);  }
+  .log-arrow.info { color: var(--text-dim); }
+  .log-arrow.error{ color: var(--red);    }
+  .log-msg    { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .log-detail { color: var(--text-muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; grid-column: 4 / span 2; padding-left: 124px; }
+
+  .log-entry.ok    .log-msg { color: var(--text); }
+  .log-entry.error .log-msg { color: var(--red);  }
+  .log-entry.warn  .log-msg { color: var(--yellow);}
+  .log-entry.info  .log-msg { color: var(--text-muted); }
+
+  /* ── Live Sitex panel ────────────────────────────────────── */
+  .live-panel { flex: 1; overflow-y: auto; padding: 8px 0; }
+
+  .live-section { margin-bottom: 16px; }
+  .live-section-title {
+    font-size: 11px; font-weight: 700; color: var(--text-dim); text-transform: uppercase;
+    letter-spacing: 0.8px; padding: 0 0 6px; border-bottom: 1px solid var(--border2);
+    margin-bottom: 8px;
+  }
+
+  .live-ap-card, .live-node-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 12px; margin-bottom: 8px;
+  }
+  .live-ap-card .kv-grid, .live-node-card .kv-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px;
+  }
+
+  .login-prompt {
+    text-align: center; padding: 32px 16px; color: var(--text-muted);
+  }
+  .login-prompt p { margin-bottom: 12px; }
+
+  /* ── Modal ───────────────────────────────────────────────── */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.7);
+    display: flex; align-items: center; justify-content: center; z-index: 100;
+  }
+  .modal-backdrop.hidden { display: none; }
+
+  .modal {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 24px; width: 360px; max-width: 95vw;
+  }
+  .modal h2 { font-size: 15px; margin-bottom: 4px; }
+  .modal p  { color: var(--text-muted); font-size: 12px; margin-bottom: 16px; }
+
+  .form-group { margin-bottom: 12px; }
+  .form-group label { display: block; font-size: 11px; color: var(--text-muted); margin-bottom: 4px; }
+  .form-group input {
+    width: 100%; background: var(--bg); border: 1px solid var(--border);
+    color: var(--text); padding: 7px 10px; border-radius: var(--radius); font-size: 13px;
+  }
+  .form-group input:focus { outline: none; border-color: var(--blue); }
+
+  .modal-actions { display: flex; gap: 8px; margin-top: 16px; }
+  .modal-actions button { flex: 1; padding: 8px; }
+
+  .modal-error {
+    background: #3d1f22; border: 1px solid var(--red); border-radius: var(--radius);
+    color: var(--red); padding: 8px 10px; font-size: 12px; margin-top: 10px;
+  }
+  .modal-error.hidden { display: none; }
+
+  .otp-input {
+    letter-spacing: 6px; font-family: monospace; font-size: 18px !important;
+    text-align: center;
+  }
+
+  /* ── Scrollbar ───────────────────────────────────────────── */
+  ::-webkit-scrollbar       { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  /* ── Toast ───────────────────────────────────────────────── */
+  #toast {
+    position: fixed; bottom: 20px; right: 20px; z-index: 200;
+    background: var(--surface2); border: 1px solid var(--border);
+    padding: 10px 16px; border-radius: var(--radius); font-size: 12px;
+    transform: translateY(80px); opacity: 0;
+    transition: transform 0.25s, opacity 0.25s;
+    max-width: 320px;
+  }
+  #toast.show { transform: translateY(0); opacity: 1; }
+  #toast.ok   { border-color: var(--green); }
+  #toast.error{ border-color: var(--red);   }
+
+  /* ── Live refresh btn ────────────────────────────────────── */
+  .live-toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .loading-spin { animation: spin 0.8s linear infinite; display: inline-block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .temp-list { list-style: none; padding: 0; max-height: 160px; overflow-y: auto; }
+  .temp-list li { padding: 3px 0; border-bottom: 1px solid var(--border2); font-family: monospace; font-size: 11px; color: var(--text-muted); }
+  .temp-list li span { color: var(--cyan); }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ── Top Bar ───────────────────────────────────────────── -->
+  <header class="topbar">
+    <span class="logo">⬡ VSD</span>
+    <span class="logo-sub">Virtual Sitex Devices</span>
+    <div class="topbar-badges" id="topbar-badges">
+      <span class="badge" id="badge-ap">● AP</span>
+      <span class="badge blue" id="badge-hb">HB —</span>
+      <span class="badge blue" id="badge-log">Log —</span>
+      <span class="badge" id="badge-counts">0 HB · 0 Logs</span>
+    </div>
+    <div class="topbar-right">
+      <span id="auth-label" style="color:var(--text-muted);font-size:11px;"></span>
+      <button id="btn-login-top" class="primary">Login to Sitex</button>
+    </div>
+  </header>
+
+  <!-- ── Main layout ───────────────────────────────────────── -->
+  <div class="layout">
+
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-label">Access Point</div>
+        <div class="device-item active" data-id="AP" id="sidebar-ap">
+          <div class="dot starting" id="dot-AP"></div>
+          <div class="device-meta">
+            <div class="device-uid" id="sidebar-ap-uid">AA00550001</div>
+            <div class="device-name">VSD-AP-001</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-label">Nodes</div>
+        <div id="sidebar-nodes"></div>
+      </div>
+
+      <div class="sidebar-controls">
+        <div class="sidebar-label" style="padding-left:0">Manual Triggers</div>
+        <button id="btn-hb"     title="Send a heartbeat now">⚡ Force Heartbeat</button>
+        <button id="btn-log"    title="Generate readings and upload log">📤 Force Log Upload</button>
+        <button id="btn-config" title="Re-fetch AP and node config">🔄 Re-fetch Config</button>
+      </div>
+    </aside>
+
+    <!-- Main content -->
+    <main class="content">
+
+      <!-- Detail card -->
+      <div class="detail-card" id="detail-card">
+        <div class="detail-header">
+          <div class="dot starting" id="dot-detail"></div>
+          <div>
+            <div class="detail-title" id="detail-uid">—</div>
+            <div class="detail-role" id="detail-role">—</div>
+          </div>
+        </div>
+        <div class="detail-body" id="detail-body"></div>
+      </div>
+
+      <!-- Tabs -->
+      <div class="tabs">
+        <button class="tab active" data-tab="logs">Live Logs</button>
+        <button class="tab" data-tab="live">Sitex Live</button>
+      </div>
+
+      <!-- Log tab -->
+      <div class="tab-content" id="tab-logs">
+        <div class="log-toolbar">
+          <input type="text" id="log-filter" placeholder="Filter logs…" autocomplete="off">
+          <button class="filter-btn active" data-filter="all">All</button>
+          <button class="filter-btn" data-filter="AP">AP</button>
+          <button class="filter-btn" data-filter="BB00000001">N-1</button>
+          <button class="filter-btn" data-filter="BB00000002">N-2</button>
+          <button class="filter-btn" data-filter="BB00000003">N-3</button>
+          <button class="small" id="btn-clear-logs">Clear</button>
+        </div>
+        <div class="log-container" id="log-list"></div>
+      </div>
+
+      <!-- Sitex Live tab -->
+      <div class="tab-content hidden" id="tab-live">
+        <div class="live-panel" id="live-panel">
+          <div class="login-prompt" id="live-login-prompt">
+            <p>Login to the Sitex management API to see live data from the platform.</p>
+            <button class="primary" id="btn-live-login">Login to Sitex</button>
+          </div>
+          <div id="live-data" class="hidden">
+            <div class="live-toolbar">
+              <button class="small primary" id="btn-refresh-live">↺ Refresh</button>
+              <span id="live-last-fetch" style="color:var(--text-muted);font-size:11px;"></span>
+            </div>
+            <div id="live-content"></div>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+</div>
+
+<!-- ── Login Modal ─────────────────────────────────────── -->
+<div class="modal-backdrop hidden" id="modal-backdrop">
+  <div class="modal">
+    <h2>Login to Sitex</h2>
+    <p>Authenticate with the Sitex management API to view live data alongside your virtual devices.</p>
+
+    <div id="otp-step-email">
+      <div class="form-group">
+        <label>Email address</label>
+        <input type="email" id="login-email" value="alimeliorste@gmail.com" autocomplete="email">
+      </div>
+      <div class="modal-actions">
+        <button id="btn-send-otp" class="primary">Send OTP</button>
+        <button id="btn-cancel-modal">Cancel</button>
+      </div>
+    </div>
+
+    <div id="otp-step-code" class="hidden">
+      <div class="form-group">
+        <label>6-digit OTP (check your email)</label>
+        <input type="text" id="login-otp" class="otp-input" placeholder="······" maxlength="6" inputmode="numeric">
+      </div>
+      <div class="modal-actions">
+        <button id="btn-verify-otp" class="primary">Verify & Login</button>
+        <button id="btn-resend-otp">Resend OTP</button>
+        <button id="btn-cancel-otp">Cancel</button>
+      </div>
+    </div>
+
+    <div class="modal-error hidden" id="modal-error"></div>
+  </div>
+</div>
+
+<!-- ── Toast ───────────────────────────────────────────── -->
+<div id="toast"></div>
+
+<script>
+/* ── State ───────────────────────────────────────────────── */
+const UI = {
+  selectedDevice: 'AP',
+  logFilter:      'all',
+  textFilter:     '',
+  apState:        null,
+  nodesState:     [],
+  logs:           [],
+  loggedIn:       false,
+  authEmail:      null,
+  logAutoScroll:  true,
+};
+
+/* ── WebSocket ───────────────────────────────────────────── */
+const wsProto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+const ws = new WebSocket(`${wsProto}//${location.host}`);
+
+ws.onopen  = () => console.log('WS connected');
+ws.onerror = (e) => console.error('WS error', e);
+
+ws.onmessage = (ev) => {
+  let msg;
+  try { msg = JSON.parse(ev.data); } catch { return; }
+
+  switch (msg.type) {
+    case 'init':
+      UI.apState    = msg.ap;
+      UI.nodesState = msg.nodes;
+      setAuth(msg.auth.loggedIn, msg.auth.email);
+      (msg.logs || []).reverse().forEach(addLogEntry);
+      renderAll();
+      break;
+
+    case 'log':
+      addLogEntry(msg.entry);
+      break;
+
+    case 'apUpdate':
+      UI.apState = msg.ap;
+      renderApSidebar();
+      renderTopbar();
+      if (UI.selectedDevice === 'AP') renderDetailPanel('AP');
+      break;
+
+    case 'nodeUpdate':
+      const node = UI.nodesState.find(n => n.uid === msg.uid);
+      if (node) {
+        node.currentTemp     = msg.temp;
+        node.pendingReadings = msg.pendingReadings;
+        if (msg.alarmMode  !== undefined) node.alarmMode  = msg.alarmMode;
+        if (msg.nodeConfig !== undefined) node.nodeConfig = msg.nodeConfig;
+        if (msg.powerState !== undefined) node.powerState = msg.powerState;
+        renderNodeSidebar(node);
+        if (UI.selectedDevice === msg.uid) renderDetailPanel(msg.uid);
+      }
+      break;
+
+    case 'nodesUpdate':
+      UI.nodesState = msg.nodes;
+      renderNodesListing();
+      if (UI.selectedDevice && UI.selectedDevice !== 'AP') renderDetailPanel(UI.selectedDevice);
+      break;
+
+    case 'initialized':
+      UI.apState    = msg.ap;
+      UI.nodesState = msg.nodes;
+      renderAll();
+      toast('VSD initialized — all devices online', 'ok');
+      break;
+
+    case 'authUpdate':
+      setAuth(msg.loggedIn, msg.email);
+      break;
+  }
+};
+
+/* ── Render ──────────────────────────────────────────────── */
+function renderAll() {
+  renderTopbar();
+  renderApSidebar();
+  renderNodesListing();
+  renderDetailPanel(UI.selectedDevice);
+}
+
+function renderTopbar() {
+  const ap = UI.apState;
+  if (!ap) return;
+
+  const badgeAp = document.getElementById('badge-ap');
+  badgeAp.textContent = `● AP ${ap.status.toUpperCase()}`;
+  badgeAp.className   = 'badge ' + (ap.status === 'online' ? 'green' : ap.status === 'error' ? 'red' : '');
+
+  document.getElementById('badge-counts').textContent =
+    `${ap.heartbeatCount} HB · ${ap.logCount} Logs` + (ap.errorCount ? ` · ${ap.errorCount} Err` : '');
+
+  if (ap.nextHeartbeat) {
+    const s = Math.max(0, Math.round((new Date(ap.nextHeartbeat) - Date.now()) / 1000));
+    document.getElementById('badge-hb').textContent = `HB in ${fmtCountdown(s)}`;
+  }
+  if (ap.nextLog) {
+    const s = Math.max(0, Math.round((new Date(ap.nextLog) - Date.now()) / 1000));
+    document.getElementById('badge-log').textContent = `Log in ${fmtCountdown(s)}`;
+  }
+}
+
+function fmtCountdown(secs) {
+  if (secs >= 60) return `${Math.floor(secs/60)}m${secs%60 ? (secs%60)+'s' : ''}`;
+  return `${secs}s`;
+}
+
+function renderApSidebar() {
+  const ap = UI.apState; if (!ap) return;
+  setDot('dot-AP', ap.status);
+  document.getElementById('sidebar-ap-uid').textContent = ap.uid;
+}
+
+function renderNodesListing() {
+  const el = document.getElementById('sidebar-nodes');
+  el.innerHTML = '';
+  UI.nodesState.forEach(n => {
+    const div = document.createElement('div');
+    div.className = 'device-item' + (UI.selectedDevice === n.uid ? ' active' : '');
+    div.dataset.id = n.uid;
+    div.innerHTML = `
+      <div class="dot online" id="dot-${n.uid}"></div>
+      <div class="device-meta">
+        <div class="device-uid">${n.uid}</div>
+        <div class="device-name">${n.name} &nbsp;<span class="device-temp" id="temp-${n.uid}">${n.currentTemp}°C</span></div>
+      </div>`;
+    div.addEventListener('click', () => selectDevice(n.uid));
+    el.appendChild(div);
+  });
+}
+
+function renderNodeSidebar(node) {
+  const t = document.getElementById(`temp-${node.uid}`);
+  if (t) {
+    const alarm  = node.alarmMode && node.alarmMode !== 'none' ? ' ⚠' : '';
+    const offTag = node.powerState === 'off' ? ' [OFF]' : '';
+    t.textContent = `${node.currentTemp}°C${alarm}${offTag}`;
+    t.style.color = node.powerState === 'off' ? 'var(--text-dim)'
+      : node.alarmMode === 'high' ? 'var(--red)'
+      : node.alarmMode === 'low'  ? 'var(--blue)' : '';
+  }
+  setDot(`dot-${node.uid}`, node.powerState === 'off' ? 'offline' : 'online');
+}
+
+function setDot(id, status) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.className = 'dot ' + (status === 'online' ? 'online' : status === 'error' ? 'error' : status === 'starting' ? 'starting' : 'offline');
+}
+
+function selectDevice(id) {
+  UI.selectedDevice = id;
+  document.querySelectorAll('.device-item').forEach(el => {
+    el.classList.toggle('active', el.dataset.id === id);
+  });
+  renderDetailPanel(id);
+}
+
+function renderDetailPanel(id) {
+  if (id === 'AP') renderApDetail();
+  else             renderNodeDetail(id);
+}
+
+function renderApDetail() {
+  const ap = UI.apState; if (!ap) return;
+  document.getElementById('detail-uid').textContent  = ap.uid;
+  document.getElementById('detail-role').textContent = 'Access Point · VSD-AP-001';
+  setDot('dot-detail', ap.status);
+
+  const c = ap.config || {};
+  const kvs = [
+    { k: 'Status',     v: ap.status.toUpperCase(), cls: ap.status === 'online' ? 'green' : 'red' },
+    { k: 'Heartbeats', v: `${ap.heartbeatCount}` },
+    { k: 'Logs',       v: `${ap.logCount}` },
+    { k: 'Errors',     v: `${ap.errorCount}`, cls: ap.errorCount ? 'red' : '' },
+    { k: 'Last HB',    v: fmtTime(ap.lastHeartbeat) },
+    { k: 'Last Log',   v: fmtTime(ap.lastLog) },
+    { k: 'HB Interval',v: `${ap.heartbeatSeconds}s` },
+    { k: 'Log Interval',v:`${ap.logIntervalSeconds}s` },
+    { k: 'Host',       v: c.hostName || '—', cls: 'blue' },
+    { k: 'URL path',   v: c.url      || '—' },
+    { k: 'NTP Server', v: c.ntpServer|| '—' },
+    { k: 'MaxLogFile', v: c.maxLogFile != null ? c.maxLogFile + ' entries' : '—' },
+    { k: 'UTC Offset', v: c.utcOffsetMinutes != null ? `${c.utcOffsetMinutes} min` : '—' },
+    { k: 'Nodes in Sitex', v: ap.nodesConfig ? `${ap.nodesConfig.length}` : '0' },
+  ];
+  renderKvs('detail-body', kvs);
+}
+
+function renderNodeDetail(uid) {
+  const node = UI.nodesState.find(n => n.uid === uid); if (!node) return;
+  document.getElementById('detail-uid').textContent  = node.uid;
+  document.getElementById('detail-role').textContent = node.name;
+  setDot('dot-detail', node.powerState === 'off' ? 'offline' : 'online');
+
+  const alarmCls   = node.alarmMode === 'high' ? 'red' : node.alarmMode === 'low' ? 'blue' : 'green';
+  const alarmLabel = node.alarmMode === 'none'  ? 'NORMAL' : `⚠ ${node.alarmMode.toUpperCase()}`;
+  const kvs = [
+    { k: 'Status',      v: node.status.toUpperCase(),                                       cls: 'green'  },
+    { k: 'Temperature', v: `${node.currentTemp}°C`,                                         cls: node.alarmMode === 'high' ? 'red' : node.alarmMode === 'low' ? 'blue' : '' },
+    { k: 'Alarm',       v: alarmLabel,                                                      cls: alarmCls },
+    { k: 'Base / ±',    v: `${node.baseTemp}°C / ±${node.variance ?? '?'}°C`             },
+    { k: 'Reads',       v: `${node.readingCount} total · ${node.pendingReadings} pending`  },
+  ];
+  renderKvs('detail-body', kvs);
+
+  const body      = document.getElementById('detail-body');
+  const ps        = node.powerState || 'on';
+  const alarmMode = node.alarmMode  || 'none';
+
+  // ── Controls: Power + Alarm ───────────────────────────────────────────────
+  const ctrlSec = document.createElement('div');
+  ctrlSec.className = 'ctrl-section';
+  ctrlSec.innerHTML = `
+    <div class="ctrl-row">
+      <span class="ctrl-label">Power</span>
+      <button class="power-on${ps === 'on' ? ' power-active' : ''}" onclick="setPower('${uid}','on')">⏻ On</button>
+      <button class="power-off${ps === 'off' ? ' power-active' : ''}" onclick="setPower('${uid}','off')">⏼ Off</button>
+      <span class="ctrl-status state-${ps}">${ps === 'on' ? 'PowerOn (0x0001)' : 'PowerOff (0x0002)'}</span>
+    </div>
+    <div class="ctrl-row">
+      <span class="ctrl-label">Alarm</span>
+      <button class="alarm-high${alarmMode === 'high' ? ' alarm-active' : ''}" onclick="setAlarm('${uid}','high')">▲ High &gt;${(node.nodeConfig?.tempHigh ?? 40) + 0.5}°C</button>
+      <button class="alarm-low${alarmMode === 'low' ? ' alarm-active' : ''}" onclick="setAlarm('${uid}','low')">▼ Low &lt;${(node.nodeConfig?.tempLow ?? -40) - 0.5}°C</button>
+      ${alarmMode !== 'none' ? `<button class="alarm-stop" onclick="setAlarm('${uid}','none')">⬛ Stop</button>` : ''}
+      <span class="ctrl-status ${alarmMode === 'high' ? 'active-high' : alarmMode === 'low' ? 'active-low' : ''}">${alarmMode === 'none' ? 'Normal' : `⚠ ${alarmMode.toUpperCase()} active`}${!node.nodeConfig ? ' (using defaults)' : ''}</span>
+    </div>`;
+  body.appendChild(ctrlSec);
+
+  // ── Sitex config pills ────────────────────────────────────────────────────
+  const cfg     = node.nodeConfig;
+  const cfgSec  = document.createElement('div');
+  cfgSec.className = 'ctrl-section';
+  if (cfg) {
+    cfgSec.innerHTML = `
+      <div class="ctrl-label-row">Sitex Settings</div>
+      <div class="cfg-pills">
+        <span class="cfg-pill red">High&nbsp;${cfg.tempHigh != null ? cfg.tempHigh + '°C' : '—'}</span>
+        <span class="cfg-pill blue">Low&nbsp;${cfg.tempLow != null ? cfg.tempLow + '°C' : '—'}</span>
+        <span class="cfg-pill">Measure&nbsp;${cfg.measurementIntervals != null ? cfg.measurementIntervals + 's' : '—'}</span>
+        <span class="cfg-pill">Comm&nbsp;${cfg.communicationIntervals != null ? cfg.communicationIntervals + 's' : '—'}</span>
+        ${cfg.tempAlarmDelaySecs != null ? `<span class="cfg-pill">Delay&nbsp;${cfg.tempAlarmDelaySecs}s</span>` : ''}
+      </div>`;
+  } else {
+    cfgSec.innerHTML = `<div class="ctrl-label-row" style="color:var(--text-dim)">Sitex Settings — not yet fetched (use Re-fetch Config)</div>`;
+  }
+  body.appendChild(cfgSec);
+
+  // ── Recent history ────────────────────────────────────────────────────────
+  if (node.history && node.history.length > 0) {
+    const histSec = document.createElement('div');
+    histSec.className = 'ctrl-section';
+    const rows = node.history.slice(0, 12).map(r =>
+      `<span class="hist-entry">${fmtTime(r.timestamp)}&thinsp;<b>${r.temperature}°C</b></span>`
+    ).join('');
+    histSec.innerHTML = `<div class="ctrl-label-row">Recent readings</div><div class="hist-grid">${rows}</div>`;
+    body.appendChild(histSec);
+  }
+}
+
+async function setAlarm(uid, mode) {
+  try {
+    await fetch('/api/trigger/alarm', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ uid, mode }),
+    });
+  } catch (e) { console.error('setAlarm failed', e); }
+}
+
+async function setPower(uid, state) {
+  try {
+    await fetch('/api/trigger/power', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ uid, state }),
+    });
+  } catch (e) { console.error('setPower failed', e); }
+}
+
+function renderKvs(containerId, kvs) {
+  const el = document.getElementById(containerId);
+  el.innerHTML = kvs.map(kv => `
+    <div class="kv">
+      <span class="k">${kv.k}</span>
+      <span class="v ${kv.cls || ''}">${kv.v != null && kv.v !== '' ? kv.v : '—'}</span>
+    </div>`).join('');
+}
+
+/* ── Log rendering ───────────────────────────────────────── */
+function addLogEntry(entry) {
+  UI.logs.unshift(entry);
+  if (UI.logs.length > 2000) UI.logs.pop();
+  renderLogEntry(entry, true);
+}
+
+function renderLogEntry(entry, prepend = false) {
+  if (!matchesFilter(entry)) return;
+
+  const container = document.getElementById('log-list');
+  const el        = document.createElement('div');
+  el.className    = `log-entry ${entry.status}`;
+  el.dataset.id   = entry.id;
+  el.dataset.device = entry.deviceId;
+
+  const arrow = entry.direction === 'out' ? '→' : entry.direction === 'in' ? '←' : entry.direction === 'error' ? '✕' : '·';
+  const ts    = entry.timestamp ? new Date(entry.timestamp).toTimeString().slice(0, 8) : '';
+
+  el.innerHTML = `
+    <span class="log-ts">${ts}</span>
+    <span class="log-device">${entry.deviceId}</span>
+    <span class="log-arrow ${entry.direction}">${arrow}</span>
+    <span class="log-msg">${escHtml(entry.message)}</span>
+    ${entry.detail ? `<span class="log-detail">${escHtml(entry.detail)}</span>` : ''}`;
+
+  if (prepend) {
+    container.insertBefore(el, container.firstChild);
+    if (container.children.length > 800) container.removeChild(container.lastChild);
+  } else {
+    container.appendChild(el);
+  }
+}
+
+function rebuildLogList() {
+  const container = document.getElementById('log-list');
+  container.innerHTML = '';
+  UI.logs.slice(0, 400).forEach(e => renderLogEntry(e, false));
+}
+
+function matchesFilter(entry) {
+  if (UI.logFilter !== 'all' && entry.deviceId !== UI.logFilter) return false;
+  if (UI.textFilter) {
+    const haystack = (entry.message + ' ' + entry.detail + ' ' + entry.deviceId).toLowerCase();
+    if (!haystack.includes(UI.textFilter.toLowerCase())) return false;
+  }
+  return true;
+}
+
+/* ── Tab switching ───────────────────────────────────────── */
+document.querySelectorAll('.tab').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.add('hidden'));
+    btn.classList.add('active');
+    document.getElementById('tab-' + btn.dataset.tab).classList.remove('hidden');
+    if (btn.dataset.tab === 'live' && UI.loggedIn) loadLiveData();
+  });
+});
+
+/* ── Sidebar device selection ────────────────────────────── */
+document.getElementById('sidebar-ap').addEventListener('click', () => selectDevice('AP'));
+
+/* ── Filter buttons ──────────────────────────────────────── */
+document.querySelectorAll('.filter-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    UI.logFilter = btn.dataset.filter;
+    rebuildLogList();
+  });
+});
+
+document.getElementById('log-filter').addEventListener('input', (e) => {
+  UI.textFilter = e.target.value.trim();
+  rebuildLogList();
+});
+
+document.getElementById('btn-clear-logs').addEventListener('click', () => {
+  UI.logs = [];
+  document.getElementById('log-list').innerHTML = '';
+});
+
+/* ── Manual triggers ─────────────────────────────────────── */
+document.getElementById('btn-hb').addEventListener('click', async () => {
+  await api('POST', '/api/trigger/heartbeat');
+  toast('Heartbeat sent', 'ok');
+});
+document.getElementById('btn-log').addEventListener('click', async () => {
+  await api('POST', '/api/trigger/log');
+  toast('Log upload triggered', 'ok');
+});
+document.getElementById('btn-config').addEventListener('click', async () => {
+  await api('POST', '/api/trigger/config');
+  toast('Config re-fetched', 'ok');
+});
+
+/* ── Login flow ──────────────────────────────────────────── */
+function openLoginModal() {
+  document.getElementById('modal-backdrop').classList.remove('hidden');
+  document.getElementById('otp-step-email').classList.remove('hidden');
+  document.getElementById('otp-step-code').classList.add('hidden');
+  document.getElementById('modal-error').classList.add('hidden');
+}
+function closeLoginModal() {
+  document.getElementById('modal-backdrop').classList.add('hidden');
+}
+
+document.getElementById('btn-login-top').addEventListener('click', openLoginModal);
+document.getElementById('btn-live-login').addEventListener('click', openLoginModal);
+document.getElementById('btn-cancel-modal').addEventListener('click', closeLoginModal);
+document.getElementById('btn-cancel-otp').addEventListener('click', closeLoginModal);
+
+document.getElementById('btn-send-otp').addEventListener('click', async () => {
+  const email = document.getElementById('login-email').value.trim();
+  if (!email) return showModalError('Please enter your email address.');
+  setBtnLoading('btn-send-otp', true);
+  try {
+    await api('POST', '/api/auth/send-otp', { email });
+    document.getElementById('otp-step-email').classList.add('hidden');
+    document.getElementById('otp-step-code').classList.remove('hidden');
+    document.getElementById('login-otp').focus();
+    document.getElementById('modal-error').classList.add('hidden');
+  } catch (err) {
+    showModalError(err.message || 'Failed to send OTP.');
+  } finally {
+    setBtnLoading('btn-send-otp', false);
+  }
+});
+
+document.getElementById('btn-verify-otp').addEventListener('click', async () => {
+  const email = document.getElementById('login-email').value.trim();
+  const otp   = document.getElementById('login-otp').value.trim();
+  if (otp.length !== 6) return showModalError('OTP must be 6 digits.');
+  setBtnLoading('btn-verify-otp', true);
+  try {
+    await api('POST', '/api/auth/verify-otp', { email, otpCode: otp });
+    closeLoginModal();
+    toast('Logged in to Sitex!', 'ok');
+  } catch (err) {
+    showModalError(err.message || 'OTP verification failed.');
+  } finally {
+    setBtnLoading('btn-verify-otp', false);
+  }
+});
+
+document.getElementById('btn-resend-otp').addEventListener('click', async () => {
+  const email = document.getElementById('login-email').value.trim();
+  setBtnLoading('btn-resend-otp', true);
+  try {
+    await api('POST', '/api/auth/send-otp', { email });
+    toast('OTP resent — check your email', 'ok');
+  } catch (err) {
+    showModalError(err.message || 'Resend failed.');
+  } finally {
+    setBtnLoading('btn-resend-otp', false);
+  }
+});
+
+document.getElementById('login-otp').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') document.getElementById('btn-verify-otp').click();
+});
+
+// Allow clicking backdrop to close
+document.getElementById('modal-backdrop').addEventListener('click', (e) => {
+  if (e.target === document.getElementById('modal-backdrop')) closeLoginModal();
+});
+
+function showModalError(msg) {
+  const el = document.getElementById('modal-error');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+}
+
+function setAuth(loggedIn, email) {
+  UI.loggedIn   = loggedIn;
+  UI.authEmail  = email;
+  const btn     = document.getElementById('btn-login-top');
+  const label   = document.getElementById('auth-label');
+
+  if (loggedIn) {
+    btn.textContent    = 'Logout';
+    btn.className      = 'danger';
+    label.textContent  = `● ${email}`;
+    label.style.color  = 'var(--green)';
+    document.getElementById('live-login-prompt').classList.add('hidden');
+    document.getElementById('live-data').classList.remove('hidden');
+    btn.onclick = async () => {
+      await api('POST', '/api/auth/logout');
+    };
+  } else {
+    btn.textContent   = 'Login to Sitex';
+    btn.className     = 'primary';
+    label.textContent = '';
+    btn.onclick = openLoginModal;
+    document.getElementById('live-login-prompt').classList.remove('hidden');
+    document.getElementById('live-data').classList.add('hidden');
+  }
+}
+
+/* ── Sitex Live panel ────────────────────────────────────── */
+document.getElementById('btn-refresh-live').addEventListener('click', loadLiveData);
+
+async function loadLiveData() {
+  const btn  = document.getElementById('btn-refresh-live');
+  btn.innerHTML = '<span class="loading-spin">↺</span> Loading…';
+  btn.disabled  = true;
+
+  try {
+    const [apRes, nodesRes, alarmsRes] = await Promise.allSettled([
+      api('GET', '/api/live/ap'),
+      api('GET', '/api/live/nodes'),
+      api('GET', '/api/live/alarms'),
+    ]);
+
+    const html = [];
+
+    // AP section
+    html.push(`<div class="live-section"><div class="live-section-title">Access Point — ${UI.apState?.uid}</div>`);
+    if (apRes.status === 'fulfilled' && apRes.value) {
+      const d = apRes.value.data || apRes.value;
+      html.push(`<div class="live-ap-card"><div class="kv-grid">`);
+      html.push(...liveKvs(d));
+      html.push(`</div></div>`);
+    } else {
+      html.push(`<p style="color:var(--text-muted);font-size:12px;padding:8px 0">${apRes.reason?.message || 'Not found — device may not have registered yet. Try Force Log.'}</p>`);
+    }
+    html.push(`</div>`);
+
+    // Nodes section
+    html.push(`<div class="live-section"><div class="live-section-title">Nodes (registered in Sitex)</div>`);
+    if (nodesRes.status === 'fulfilled') {
+      const nodes = extractArray(nodesRes.value);
+      if (nodes.length === 0) {
+        html.push(`<p style="color:var(--text-muted);font-size:12px;padding:8px 0">No nodes found yet. Click "Force Log Upload" to register them.</p>`);
+      } else {
+        for (const n of nodes) {
+          html.push(`<div class="live-node-card"><div style="font-family:monospace;font-weight:700;margin-bottom:8px;color:var(--blue)">${n.nodeUID || n.id || '?'}</div><div class="kv-grid">`);
+          html.push(...liveKvs(n));
+          html.push(`</div></div>`);
+        }
+      }
+    } else {
+      html.push(`<p style="color:var(--red);font-size:12px;">${nodesRes.reason?.message}</p>`);
+    }
+    html.push(`</div>`);
+
+    // Alarms section
+    html.push(`<div class="live-section"><div class="live-section-title">Alarms</div>`);
+    if (alarmsRes.status === 'fulfilled') {
+      const alarms = extractArray(alarmsRes.value);
+      if (alarms.length === 0) {
+        html.push(`<p style="color:var(--green);font-size:12px;padding:8px 0">✓ No active alarms</p>`);
+      } else {
+        alarms.forEach(a => {
+          const sev = a.severity || '';
+          const col = sev === 'Critical' ? 'var(--red)' : sev === 'High' ? 'var(--orange)' : sev === 'Medium' ? 'var(--yellow)' : 'var(--text-muted)';
+          html.push(`<div class="live-node-card" style="border-color:${col}"><div class="kv-grid">`);
+          html.push(...liveKvs(a));
+          html.push(`</div></div>`);
+        });
+      }
+    }
+    html.push(`</div>`);
+
+    document.getElementById('live-content').innerHTML = html.join('');
+    document.getElementById('live-last-fetch').textContent = `Last fetched: ${new Date().toLocaleTimeString()}`;
+  } finally {
+    btn.innerHTML = '↺ Refresh';
+    btn.disabled  = false;
+  }
+}
+
+function liveKvs(obj, maxDepth = 0) {
+  const out = [];
+  if (!obj || typeof obj !== 'object') return out;
+  for (const [k, v] of Object.entries(obj)) {
+    if (v === null || v === undefined) continue;
+    if (typeof v === 'object' && maxDepth === 0) continue; // skip nested for top level
+    const display = typeof v === 'boolean' ? (v ? '✓ Yes' : '✗ No') : String(v);
+    out.push(`<div class="kv"><span class="k">${k}</span><span class="v">${escHtml(display.slice(0, 80))}</span></div>`);
+  }
+  return out;
+}
+
+function extractArray(res) {
+  if (!res) return [];
+  if (Array.isArray(res)) return res;
+  if (res.data && Array.isArray(res.data)) return res.data;
+  if (res.data && res.data.items && Array.isArray(res.data.items)) return res.data.items;
+  if (res.items && Array.isArray(res.items)) return res.items;
+  return [];
+}
+
+/* ── Countdown ticker ────────────────────────────────────── */
+setInterval(() => { if (UI.apState) renderTopbar(); }, 1000);
+
+/* ── Helpers ─────────────────────────────────────────────── */
+async function api(method, url, body) {
+  const opts = {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+  };
+  if (body) opts.body = JSON.stringify(body);
+  const res = await fetch(url, opts);
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.message || `HTTP ${res.status}`);
+  return json;
+}
+
+function setBtnLoading(id, loading) {
+  const btn = document.getElementById(id);
+  if (!btn) return;
+  btn.disabled = loading;
+  if (loading) btn.dataset.original = btn.textContent, btn.textContent = '…';
+  else         btn.textContent = btn.dataset.original || btn.textContent;
+}
+
+function fmtTime(iso) {
+  if (!iso) return '—';
+  return new Date(iso).toLocaleTimeString();
+}
+
+function escHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+let toastTimer;
+function toast(msg, type = 'ok') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className   = 'show ' + type;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = type; }, 2800);
+}
+</script>
+</body>
+</html>
